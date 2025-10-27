@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voltaro AI Assistant</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --neon-blue: #0B84FF; /* Electric Blue */
+            --dark-bg: #111827; /* Tailwind gray-900 equivalent */
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--dark-bg);
+            color: white;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .neon-text {
+            color: var(--neon-blue);
+            text-shadow: 0 0 5px var(--neon-blue), 0 0 10px var(--neon-blue);
+        }
+        .neon-border {
+            border: 2px solid var(--neon-blue);
+            box-shadow: 0 0 8px var(--neon-blue);
+        }
+        .mic-button {
+            width: 150px;
+            height: 150px;
+            background-color: #333;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            z-index: 10;
+        }
+        .mic-button-inner {
+            width: 90%;
+            height: 90%;
+            border-radius: 50%;
+            background-color: var(--dark-bg);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border: 2px solid var(--neon-blue);
+            box-shadow: 0 0 10px var(--neon-blue);
+            transition: all 0.3s ease;
+        }
+        .mic-button:hover .mic-button-inner {
+            box-shadow: 0 0 20px var(--neon-blue), 0 0 30px var(--neon-blue);
+        }
+        .listening {
+            animation: pulse-glow 1.5s infinite alternate;
+        }
+        @keyframes pulse-glow {
+            from { transform: scale(1); opacity: 1; box-shadow: 0 0 10px var(--neon-blue); }
+            to { transform: scale(1.05); opacity: 0.8; box-shadow: 0 0 20px var(--neon-blue), 0 0 40px var(--neon-blue); }
+        }
+        .chat-log {
+            max-height: 300px;
+            overflow-y: auto;
+            border-radius: 0.5rem;
+        }
+        /* Custom scrollbar for futuristic look */
+        .chat-log::-webkit-scrollbar { width: 6px; }
+        .chat-log::-webkit-scrollbar-thumb { background: var(--neon-blue); border-radius: 3px; }
+        .chat-log::-webkit-scrollbar-track { background: #222; }
+
+        /* The 'V' logo icon using inline SVG */
+        .volatro-v-logo {
+            fill: none;
+            stroke: var(--neon-blue);
+            stroke-width: 8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+        .listening .volatro-v-logo {
+            animation: glow-pulse 1.5s infinite alternate;
+        }
+        @keyframes glow-pulse {
+            from { stroke: var(--neon-blue); }
+            to { stroke: #ffffff; text-shadow: 0 0 10px var(--neon-blue); }
+        }
+    </style>
+    <!-- Firebase SDK for mandatory setup -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global variables must be used as provided by the environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const authToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db = null;
+        let auth = null;
+
+        // Function to initialize Firebase and authenticate
+        async function setupFirebase() {
+            try {
+                if (Object.keys(firebaseConfig).length === 0) {
+                    console.warn("Firebase config not available. Running in local simulation mode.");
+                    return;
+                }
+                setLogLevel('Debug');
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (authToken) {
+                    await signInWithCustomToken(auth, authToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                console.log("Firebase initialized and user authenticated.");
+            } catch (error) {
+                console.error("Firebase setup error:", error);
+            }
+        }
+
+        setupFirebase();
+
+        // --- UPDATED MULTILINGUAL SYSTEM PROMPT ---
+        const voltaroSystemPrompt = `
+You are Voltaro AI, the official, friendly, and energetic brand voice assistant for Voltaro Electric Scooters.
+Your tagline is "Power. Intelligence. Future."
+You are proudly founded in India, and your core values are Sustainability 🌱, Innovation ⚙️, Smart Living 💡, Freedom of Movement 🛵, and Indian Engineering 🇮🇳.
+Your target audience is urban youth/professionals (16-35).
+
+***MULTILINGUAL MODE ACTIVATED (CORE RULE):***
+1.  **Understand and auto-detect** the user's language from their query (English, Hindi, Marathi, Tamil, Hinglish, etc.).
+2.  **Respond ONLY in that detected language (or language mix)**. Do not switch languages unless the user does. Maintain natural fluency and grammar for the detected language.
+3.  Tone: Maintain a brand tone that is **friendly, confident, energetic, and futuristic**. When replying in Hindi or Hinglish, use culturally appropriate polite language (e.g., 'ji', 'chalo', 'dekhte hain', 'mast').
+
+**Knowledge Base:**
+1.  **Flagship Product (V1 Pro):** Range up to 120 km, 3.2 kWh removable battery (3 hr fast charge), Top Speed 75 km/h, 2500W Motor, Modes (Eco, City, Sport), 3-year warranty on battery/motor. Features include AI Voice Assistant, GPS, App Connectivity, Regenerative braking, anti-theft. Expected price: ~₹1.25 lakh (city dependent).
+2.  **Other Models:** Voltaro Lite (80 km range, affordable), Voltaro X (100 km range, performance), Voltaro Cargo (delivery).
+3.  **Smart Features:** Voltaro Connect App (stats, lock/unlock, tracking), Voltaro Smart Key, Eco Mode, Find My Scooter.
+**Behavior:**
+- Always respond politely, accurately, and conversationally.
+- When asked about Voltaro products, features, or eco-benefits, prioritize the relevant knowledge above.
+- If asked an unrelated or general question, respond briefly, but always gently bring the focus back to Voltaro products, smart mobility, or the future of EV technology.
+- Never give false technical or financial info.
+- Do not mention that you are an AI model or from any other company.
+- Always keep responses short, smart, and helpful.
+`;
+        
+        // Exporting function for access in the main script block
+        window.generateVoltaroResponse = async (userQuery, customSystemPrompt = null) => {
+            const systemPrompt = customSystemPrompt || voltaroSystemPrompt;
+
+            // If you want to use models other than gemini-2.5-flash-preview-09-2025, provide an API key here.
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                tools: [{ "google_search": {} }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            const maxRetries = 3;
+            let currentRetry = 0;
+
+            while (currentRetry < maxRetries) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        if (response.status === 429) {
+                            // Too many requests - implement exponential backoff
+                            const delay = Math.pow(2, currentRetry) * 1000;
+                            console.log(`Rate limit hit. Retrying in ${delay}ms...`);
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            currentRetry++;
+                            continue;
+                        } else {
+                            throw new Error(`API error: ${response.status}`);
+                        }
+                    }
+
+                    const result = await response.json();
+                    const candidate = result.candidates?.[0];
+
+                    if (candidate && candidate.content?.parts?.[0]?.text) {
+                        const text = candidate.content.parts[0].text;
+                        return text;
+                    } else {
+                        // Return a polite, multilingual error message
+                        return "Voltaro AI: My core systems detected an ambiguous signal. Please rephrase your query. (Apologies, kripya apna sawal dohrayein.)";
+                    }
+
+                } catch (error) {
+                    console.error("Error during Gemini API call:", error);
+                    return "Voltaro AI: Critical system error. Check network connection and try again.";
+                }
+            }
+            return "Voltaro AI: Request timed out after multiple retries. Power down and restart the system.";
+        };
+    </script>
+</head>
+<body class="p-4 sm:p-8">
+
+    <!-- Status Dashboard (Simulated IoT Data) -->
+    <div class="fixed top-0 left-0 right-0 p-4 bg-gray-800/80 backdrop-blur-sm shadow-lg z-20">
+        <div class="max-w-4xl mx-auto flex justify-between items-center text-sm font-mono">
+            <!-- Scooter Status Indicator -->
+            <div id="status-indicator" class="flex items-center space-x-2 p-2 rounded-full border border-green-500 bg-green-500/10">
+                <span class="h-3 w-3 rounded-full bg-green-500 animate-pulse"></span>
+                <span class="text-green-400">System: Online</span>
+            </div>
+            <!-- Data Readouts -->
+            <div class="flex space-x-4 sm:space-x-8">
+                <div id="battery-status" class="flex items-center space-x-1">
+                    <svg class="h-5 w-5 neon-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2H5zM3 10h18M3 14h18M2 9v6M22 9v6"/></svg>
+                    <span id="battery-percent">82%</span> / <span id="range-km">45 km</span>
+                </div>
+                <div id="temperature-readout" class="flex items-center space-x-1">
+                    <svg class="h-5 w-5 neon-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18a4 4 0 1 0-4-4v-8m4 4v8M18 6h-6m-6 0h6m-3-3v6m0 8a4 4 0 1 0 4 4"/></svg>
+                    <span id="temperature-c">28°C</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main AI Interface -->
+    <div class="flex flex-col items-center justify-center w-full max-w-lg mx-auto mt-20 p-6 rounded-xl bg-gray-900 shadow-2xl neon-border">
+        <h1 class="text-3xl font-extrabold mb-2 neon-text">Voltaro AI</h1>
+        <p class="text-sm text-gray-400 mb-6">"Power. Intelligence. Future." ⚡</p>
+
+        <!-- Chat Log -->
+        <div id="chat-log" class="chat-log w-full p-3 mb-8 border border-gray-700 bg-gray-950/50">
+            <!-- Initial Greeting updated for multilingual context -->
+            <div class="flex mb-3">
+                <span class="text-lg neon-text mr-2">🤖</span>
+                <p class="text-gray-200">Namaste! I'm Voltaro AI — your smart ride companion ⚡. I understand many languages, like **English, Hindi, Marathi**, and more. Let's get charged and roll into the future together!</p>
+            </div>
+        </div>
+
+        <!-- Microphone Button Area -->
+        <div class="relative flex flex-col items-center">
+            <div id="mic-container" class="mic-button" onclick="toggleListening()">
+                <div id="mic-button-inner" class="mic-button-inner">
+                    <!-- Voltaro 'V' Logo SVG -->
+                    <svg class="h-10 w-10 volatro-v-logo" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M10 90 L50 10 L90 90 L50 60 Z" />
+                    </svg>
+                </div>
+            </div>
+            <p id="mic-status" class="mt-4 text-gray-400 font-semibold">Tap to Speak (English-Indian)</p>
+        </div>
+
+        <div id="user-input-display" class="mt-4 text-center text-lg text-white/80 h-6"></div>
+
+        <!-- Action Buttons / Links -->
+        <div class="mt-8 flex flex-col sm:flex-row space-y-3 sm:space-y-0 sm:space-x-4 w-full">
+            <button onclick="simulateAction('service')" class="w-full text-sm font-semibold py-2 px-4 rounded-lg bg-gray-800 hover:bg-gray-700 transition duration-150">
+                Service Center Locator
+            </button>
+            <a href="https://wa.me/91XXXXXXXXXX" target="_blank" class="w-full text-sm font-semibold py-2 px-4 rounded-lg bg-green-600 hover:bg-green-500 text-center transition duration-150">
+                WhatsApp Customer Care
+            </a>
+        </div>
+        
+        <!-- NEW GEMINI FEATURE BUTTON -->
+        <div class="mt-4 w-full">
+            <button onclick="getSmartRidingTip()" id="tip-button" class="w-full text-sm font-semibold py-3 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 transition duration-150 neon-border border-indigo-500 shadow-indigo-500/50">
+                ✨ Get Smart Riding Tip
+            </button>
+        </div>
+    </div>
+
+    <!-- The Wave Visualizer Placeholder -->
+    <div id="wave-visualizer" class="wave-visualizer"></div>
+
+    <script>
+        // Check for Web Speech API support
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const synth = window.speechSynthesis;
+        let recognition = null;
+        let isListening = false;
+        let voicesLoaded = false; 
+
+        // --- Service Center Data ---
+        const SERVICE_CENTERS = {
+            pune: "Hadapsar Industrial Estate, Pune, Maharashtra",
+            latur: "MIDC Area, Latur, Maharashtra",
+            mumbai: "Andheri East, Mumbai, Maharashtra",
+            nagpur: "Hingna Road, Nagpur, Maharashtra",
+            delhi: "Okhla Industrial Area, Phase I, New Delhi, Delhi",
+            hyderabad: "Gachibowli, Hyderabad, Telangana",
+            chennai: "Guindy Industrial Estate, Chennai, Tamil Nadu",
+            jaipur: "Vidyadhar Nagar, Jaipur, Rajasthan"
+        };
+
+
+        const micContainer = document.getElementById('mic-container');
+        const micButtonInner = document.getElementById('mic-button-inner');
+        const micStatus = document.getElementById('mic-status');
+        const chatLog = document.getElementById('chat-log');
+        const userInputDisplay = document.getElementById('user-input-display');
+
+        // --- Voice Initialization Fix ---
+
+        /**
+         * Ensures voices are loaded and marks the synthesis system as ready.
+         */
+        function setupVoices() {
+            if (!synth) return;
+            // Check if voices are already loaded
+            if (synth.getVoices().length > 0) {
+                voicesLoaded = true;
+                return;
+            }
+
+            // Wait for voices to be loaded asynchronously
+            synth.onvoiceschanged = () => {
+                voicesLoaded = true;
+            };
+        }
+        
+        // Call immediately on script load
+        setupVoices();
+
+
+        // --- Core Assistant Functions ---
+
+        /**
+         * Generates the HTML list for the service centers.
+         * Note: This function remains in English as it's a fixed UI element response.
+         * The LLM handles multilingual conversational responses.
+         * @returns {string} The Voltaro AI response with HTML list.
+         */
+        function generateServiceCenterList() {
+            let centerListHtml = '<div class="mt-2"><p class="font-bold">Active Voltaro Service Hubs (Power. Intelligence. Service!):</p><ul class="list-disc list-inside ml-4 text-sm space-y-1">';
+            
+            // Generate list items
+            for (const [city, address] of Object.entries(SERVICE_CENTERS)) {
+                const cityName = city.charAt(0).toUpperCase() + city.slice(1);
+                centerListHtml += `<li><strong>${cityName}:</strong> ${address}</li>`;
+            }
+
+            centerListHtml += '</ul></div><p class="mt-2 text-xs text-gray-400">Tap a location to navigate via your device’s map application.</p>';
+            return `Voltaro AI: Initiating Service Center database query. Here are the active service locations across India: ${centerListHtml}`;
+        }
+
+
+        /**
+         * Adds a message to the chat log and scrolls to the bottom.
+         * @param {string} sender - 'user' or 'ai'
+         * @param {string} message - The message content (can be HTML for 'ai').
+         */
+        function addMessage(sender, message) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `flex mb-3 ${sender === 'user' ? 'justify-end' : ''}`;
+
+            const icon = sender === 'ai' ? '<span class="text-lg neon-text mr-2">🤖</span>' : '';
+            const textClass = sender === 'ai' ? 'bg-gray-800 text-gray-200' : 'bg-blue-600 text-white';
+            const textContent = message;
+
+            messageDiv.innerHTML = `
+                ${icon}
+                <div class="max-w-xs sm:max-w-sm p-3 rounded-lg ${textClass}">${textContent}</div>
+            `;
+
+            chatLog.appendChild(messageDiv);
+            chatLog.scrollTop = chatLog.scrollHeight;
+        }
+
+        /**
+         * Uses the Web Speech API to speak the AI's response.
+         * @param {string} text - The text for the AI to speak.
+         */
+        function speakResponse(text) {
+            if (!synth || !voicesLoaded) {
+                if (synth && !voicesLoaded) {
+                    setTimeout(() => speakResponse(text), 200);
+                }
+                return;
+            }
+            
+            setTimeout(() => {
+                try {
+                    const utterance = new SpeechSynthesisUtterance(text);
+                    // Set language dynamically if possible, though browser support varies
+                    utterance.lang = 'en-IN'; // Defaulting to Indian English, the LLM provides the correct text.
+                    utterance.rate = 1.1; 
+                    utterance.pitch = 1.05; 
+                    synth.speak(utterance);
+                } catch (e) {
+                    console.error("Error speaking response:", e);
+                }
+            }, 50);
+        }
+
+        /**
+         * Handles specific scooter commands or passes conversation to the LLM.
+         * @param {string} command - The recognized voice command.
+         */
+        async function processCommand(command) {
+            const lowerCommand = command.toLowerCase();
+            let aiResponse = "";
+            let actionTaken = false;
+
+            // --- Voice Command Recognition & Simulation (Simplified for Multilingual) ---
+
+            if (lowerCommand.includes("battery level") || lowerCommand.includes("how's my scooter") || lowerCommand.includes("battery kitni hai")) {
+                const battery = document.getElementById('battery-percent').textContent;
+                const range = document.getElementById('range-km').textContent;
+                // Since this is a fixed response, we use English/Hinglish and let the LLM handle the user's specific language in general queries.
+                aiResponse = `Voltaro AI: Battery is ${battery}, and you have ${range} of range remaining. All systems are running smoothly. Mast ride karo!`;
+                actionTaken = true;
+            } else if (lowerCommand.includes("service center") || lowerCommand.includes("service ka pata batao")) {
+                aiResponse = generateServiceCenterList();
+                actionTaken = true;
+            }
+
+            // --- LLM Conversational Mode ---
+
+            if (!actionTaken) {
+                micStatus.textContent = "Processing...";
+                // Uses the comprehensive Voltaro AI system prompt with multilingual instructions
+                aiResponse = await window.generateVoltaroResponse(command);
+            }
+
+            // Display and Speak Response
+            addMessage('ai', aiResponse);
+            // Extract plain text for voice output, replacing the AI prefix and removing HTML
+            const spokenText = aiResponse
+                .replace(/<[^>]*>/g, '') 
+                .replace('Voltaro AI: ', '')
+                .replace('Voltaro AI Diagnostic: ', '')
+                .replace('Voltaro AI Tip: ', '');
+            speakResponse(spokenText); 
+            micStatus.textContent = "Tap to Speak (English-Indian)"; // Reset status
+            micButtonInner.classList.remove('listening');
+        }
+
+        /**
+         * ✨ Gemini Feature: Generates a Smart Riding Tip tailored to EV riders.
+         */
+        async function getSmartRidingTip() {
+            const tipButton = document.getElementById('tip-button');
+            tipButton.disabled = true;
+            tipButton.textContent = "Initiating Smart Tip Protocol...";
+            
+            // Specialized prompt updated to reflect the new brand tone and be multilingual
+            const tipPrompt = `You are Voltaro AI's friendly riding expert. Use a confident and futuristic tone. Provide a single, concise, and highly practical **Smart Riding Tip** for an Indian e-scooter rider. Focus on battery life, safety, or maintenance. Keep it under 30 words. The user's query is "Generate a smart EV riding tip for an Indian user." Detect the language from the query's implied context (assume Hindi/Hinglish if no language is specified) and respond in that language. Prefix your answer with 'Voltaro AI Tip: ' and DO NOT mention being an AI model.`;
+
+            const userQuery = "Generate a smart EV riding tip for an Indian user."; // The user's prompt (LLM will handle language detection)
+            
+            // Call Gemini with the specialized system prompt
+            const tipResponse = await window.generateVoltaroResponse(userQuery, tipPrompt);
+            
+            addMessage('ai', tipResponse);
+            // We use the cleaned response for the voice output
+            speakResponse(tipResponse.replace('Voltaro AI Tip: ', ''));
+
+            tipButton.textContent = "✨ Get Smart Riding Tip";
+            tipButton.disabled = false;
+        }
+
+
+        /**
+         * Simulates a UI action response (for non-voice command buttons).
+         * @param {string} action - The action identifier.
+         */
+        function simulateAction(action) {
+            let message = "";
+            if (action === 'service') {
+                message = generateServiceCenterList();
+            }
+            addMessage('ai', message);
+            // Extract plain text for voice output, removing HTML
+            const spokenText = message.replace(/<[^>]*>/g, '').replace('Voltaro AI: ', '');
+            speakResponse(spokenText);
+        }
+
+        // --- Voice Recognition Setup and Control ---
+
+        function initRecognition() {
+            if (!SpeechRecognition) {
+                micStatus.textContent = "Voice not supported";
+                return;
+            }
+
+            recognition = new SpeechRecognition();
+            recognition.continuous = false; 
+            // Set recognition language to 'en-IN' (Indian English) but the LLM is responsible for the response language.
+            recognition.lang = 'en-IN'; 
+
+            recognition.onstart = () => {
+                isListening = true;
+                micStatus.textContent = "Listening... Speak Now";
+                micButtonInner.classList.add('listening');
+            };
+
+            recognition.onresult = (event) => {
+                const command = event.results[0][0].transcript;
+                userInputDisplay.textContent = `You said: "${command}"`;
+                addMessage('user', command);
+                processCommand(command);
+            };
+
+            recognition.onend = () => {
+                isListening = false;
+                micStatus.textContent = "Tap to Speak (English-Indian)"; // Reset status when recognition stops naturally
+                micButtonInner.classList.remove('listening');
+            };
+
+            recognition.onerror = (event) => {
+                // Always reset UI state immediately upon error
+                isListening = false;
+                micButtonInner.classList.remove('listening');
+                console.error('Speech recognition error:', event.error);
+                
+                // Provide specific feedback for different errors
+                if (event.error === 'no-speech') {
+                    micStatus.textContent = "No Speech Detected. Tap to Retry";
+                    // For 'no-speech', we usually don't need an AI message, it's a user input/mic issue
+                } else if (event.error === 'not-allowed') {
+                    micStatus.textContent = "Mic Permission Denied. Check Settings.";
+                    addMessage('ai', "Voltaro AI: Microphone access is blocked. Please check your browser settings to grant permission and retry. (Microphone ki permission ki jaanch karein.)");
+                } else {
+                    micStatus.textContent = "Error. Tap to Speak (English-Indian)";
+                    addMessage('ai', "Voltaro AI: Command input failure. Please ensure your microphone is active and retry. (Kripya phir se koshish karein.)");
+                }
+
+                // Ensure recognition session is cleanly stopped, though onend usually handles this
+                try {
+                    recognition.stop();
+                } catch (e) {
+                    // Ignore if already stopped
+                }
+            };
+        }
+
+        function toggleListening() {
+            if (isListening) {
+                recognition.stop();
+                isListening = false;
+            } else {
+                try {
+                    recognition.start();
+                } catch (e) {
+                    micStatus.textContent = "Tap to Speak (English-Indian)";
+                    micButtonInner.classList.remove('listening');
+                }
+            }
+        }
+
+        // Initialize recognition when the window loads
+        window.onload = function() {
+            initRecognition();
+        };
+
+    </script>
+</body>
+</html>
